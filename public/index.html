@@ -14,6 +14,13 @@
             <div class="login-form">
                 <input type="text" id="player-name" placeholder="输入你的昵称" maxlength="20">
                 <input type="text" id="room-id" placeholder="房间号 (留空自动生成)" maxlength="10">
+                <div class="mode-select-group">
+                    <label for="mode-select">游戏模式：</label>
+                    <select id="mode-select">
+                        <option value="normal">普通模式</option>
+                        <option value="rush">抢答模式</option>
+                    </select>
+                </div>
                 <button id="join-button">加入游戏</button>
             </div>
             <div class="game-info">

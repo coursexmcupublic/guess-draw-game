@@ -31,7 +31,7 @@ try {
 const rooms = new Map();
 
 class Room {
-    constructor(id) {
+    constructor(id, mode = 'normal') {
         this.id = id;
         this.players = new Map();
         this.currentDrawer = null;
@@ -43,6 +43,7 @@ class Room {
         this.scores = new Map();
         this.roundNumber = 0;
         this.maxRounds = 3;
+        this.mode = mode; // 新增：模式 normal/rush
     }
 
     addPlayer(playerId, playerName) {
@@ -77,7 +78,7 @@ class Room {
 
     startNextRound() {
         if (this.players.size < 2) return;
-        
+
         this.roundNumber++;
         if (this.roundNumber > this.maxRounds) {
             this.gameState = 'ended';
@@ -100,6 +101,8 @@ class Room {
         this.roundStartTime = Date.now();
         this.gameState = 'playing';
         this.drawingData = [];
+        // 新增：每轮重置已答对人数
+        this.guessedCount = 0;
     }
 
     checkGuess(playerId, message) {
@@ -122,10 +125,20 @@ class Room {
                 this.scores.set(this.currentDrawer, drawer.score);
             }
 
-            // 抢答模式：一旦有人猜对，立即进入下一轮
-            this.gameState = 'waiting'; // 防止定时器重复触发
-            setTimeout(() => this.startNextRound(), 2000);
-
+            if (this.mode === 'rush') {
+                // 抢答模式：一人答对立即进入下一轮
+                this.gameState = 'waiting';
+                setTimeout(() => this.startNextRound(), 2000);
+            } else {
+                // 普通模式：所有非画家都答对才进入下一轮
+                this.guessedCount = (this.guessedCount || 0) + 1;
+                const nonDrawerCount = this.players.size - 1;
+                const allGuessed = Array.from(this.players.values()).filter(p => p.id !== this.currentDrawer).every(p => p.hasGuessed);
+                if (allGuessed && nonDrawerCount > 0) {
+                    this.gameState = 'waiting';
+                    setTimeout(() => this.startNextRound(), 2000);
+                }
+            }
             return true;
         }
         return false;
@@ -140,7 +153,8 @@ class Room {
             gameState: this.gameState,
             roundNumber: this.roundNumber,
             maxRounds: this.maxRounds,
-            timeLeft: Math.max(0, this.roundDuration - (Date.now() - this.roundStartTime))
+            timeLeft: Math.max(0, this.roundDuration - (Date.now() - this.roundStartTime)),
+            mode: this.mode
         };
     }
 }
@@ -150,28 +164,33 @@ io.on('connection', (socket) => {
 
     // 加入房间
     socket.on('join-room', (data) => {
-        const { roomId, playerName } = data;
-        
+        const { roomId, playerName, mode } = data;
+        let room;
         if (!rooms.has(roomId)) {
-            rooms.set(roomId, new Room(roomId));
+            room = new Room(roomId, mode || 'normal');
+            rooms.set(roomId, room);
+        } else {
+            room = rooms.get(roomId);
+            // 如果房间已存在且未开始，允许第一个玩家切换模式
+            if (room.gameState === 'waiting' && mode && room.roundNumber === 0) {
+                room.mode = mode;
+            }
         }
-        
-        const room = rooms.get(roomId);
         const player = room.addPlayer(socket.id, playerName);
-        
+
         socket.join(roomId);
         socket.roomId = roomId;
-        
+
         // 发送当前游戏状态
         io.to(roomId).emit('game-state', room.getGameState());
         io.to(roomId).emit('player-joined', player);
-        
+
         // 发送当前绘画数据
         if (room.drawingData.length > 0) {
             socket.emit('drawing-data', room.drawingData);
         }
-        
-        console.log(`玩家 ${playerName} 加入房间 ${roomId}`);
+
+        console.log(`玩家 ${playerName} 加入房间 ${roomId}，模式：${room.mode}`);
     });
 
     // 开始绘画

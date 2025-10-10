@@ -25,7 +25,8 @@ class GuessDrawGame {
         // 登录界面
         this.playerNameInput = document.getElementById('player-name');
         this.roomIdInput = document.getElementById('room-id');
-        this.joinButton = document.getElementById('join-button');
+    this.joinButton = document.getElementById('join-button');
+    this.modeSelect = document.getElementById('mode-select');
         
         // 游戏界面
         this.currentRoomId = document.getElementById('current-room-id');
@@ -126,11 +127,13 @@ class GuessDrawGame {
         }
 
         const roomId = this.roomIdInput.value.trim() || this.generateRoomId();
-        
+        const mode = this.modeSelect ? this.modeSelect.value : 'normal';
+
         this.playerName = playerName;
         this.roomId = roomId;
-        
-        this.connectToServer(roomId, playerName);
+        this.mode = mode;
+
+        this.connectToServer(roomId, playerName, mode);
     }
 
     generateRoomId() {
@@ -139,10 +142,11 @@ class GuessDrawGame {
 
     connectToServer(roomId, playerName) {
         this.socket = io();
-        
+
         this.socket.on('connect', () => {
             this.playerId = this.socket.id;
-            this.socket.emit('join-room', { roomId, playerName });
+            // 传递模式参数
+            this.socket.emit('join-room', { roomId, playerName, mode: this.mode });
         });
 
         this.socket.on('game-state', (gameState) => {
@@ -193,34 +197,42 @@ class GuessDrawGame {
     updateGameState(gameState) {
         this.gameState = gameState;
         this.isCurrentDrawer = gameState.currentDrawer === this.playerId;
-        
+
         // 更新界面
         this.currentRoomId.textContent = gameState.roomId;
         this.currentRound.textContent = gameState.roundNumber;
         this.maxRounds.textContent = gameState.maxRounds;
-        
+
         // 更新时间
         this.updateTimeDisplay(gameState.timeLeft);
-        
+
         // 更新玩家列表
         this.updatePlayersList(gameState.players);
-        
+
         // 更新当前词汇显示
         this.updateWordDisplay(gameState);
-        
+
         // 更新画布状态
         this.updateCanvasState();
-        
+
         // 检查游戏状态
         if (gameState.gameState === 'ended') {
             setTimeout(() => this.showEndScreen(), 2000);
         } else if (gameState.gameState === 'waiting') {
-            this.gameMessage.textContent = '等待更多玩家加入...';
+            if (gameState.mode === 'rush') {
+                this.gameMessage.textContent = '抢答模式：有人答对即进入下一轮';
+            } else {
+                this.gameMessage.textContent = '普通模式：所有人答对或超时才进入下一轮';
+            }
         } else if (gameState.gameState === 'playing') {
             if (this.isCurrentDrawer) {
                 this.gameMessage.textContent = '轮到你画图了！';
             } else {
-                this.gameMessage.textContent = '猜猜画家在画什么？';
+                if (gameState.mode === 'rush') {
+                    this.gameMessage.textContent = '抢答模式：快来抢先猜对！';
+                } else {
+                    this.gameMessage.textContent = '普通模式：所有人都要猜对哦！';
+                }
             }
         }
     }
