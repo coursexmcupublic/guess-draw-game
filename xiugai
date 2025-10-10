@@ -1,0 +1,92 @@
+// 在原有代码基础上修改以下部分
+
+// 1. 修改答题检查函数，添加抢答逻辑
+function checkAnswer(answer) {
+  // 检查是否已经有人抢答成功
+  if (gameState.roundOver) return;
+  
+  // 原有答案检查逻辑
+  const isCorrect = answer.trim().toLowerCase() === gameState.currentWord.toLowerCase();
+  
+  if (isCorrect) {
+    // 标记本轮结束
+    gameState.roundOver = true;
+    
+    // 停止计时器
+    clearInterval(timerInterval);
+    
+    // 记录得分
+    updateScore(currentPlayer, 10);
+    
+    // 广播抢答成功消息
+    socket.emit('playerCorrect', {
+      player: currentPlayer,
+      word: gameState.currentWord
+    });
+    
+    // 延迟进入下一轮
+    setTimeout(startNextRound, 3000);
+  }
+  
+  return isCorrect;
+}
+
+// 2. 修改计时器初始化函数
+function startTimer(duration) {
+  gameState.timeRemaining = duration;
+  updateTimerDisplay();
+  
+  // 清除可能存在的旧计时器
+  if (timerInterval) {
+    clearInterval(timerInterval);
+  }
+  
+  timerInterval = setInterval(() => {
+    // 如果已经有人抢答成功，则停止计时
+    if (gameState.roundOver) {
+      clearInterval(timerInterval);
+      return;
+    }
+    
+    gameState.timeRemaining--;
+    updateTimerDisplay();
+    
+    if (gameState.timeRemaining <= 0) {
+      clearInterval(timerInterval);
+      endRound(false); // 时间到且无人答对
+    }
+  }, 1000);
+}
+
+// 3. 添加轮次状态管理变量
+const gameState = {
+  // 其他状态变量...
+  roundOver: false, // 新增：标记当前轮次是否已结束
+  currentWord: '',
+  timeRemaining: 0
+};
+
+// 4. 修改开始新一轮的函数
+function startNextRound() {
+  // 重置轮次状态
+  gameState.roundOver = false;
+  
+  // 其他原有逻辑...
+  selectDrawer();
+  // 选择新单词、重置画布等
+}
+
+// 5. 处理服务器端的抢答成功事件
+socket.on('playerCorrect', (data) => {
+  // 显示谁答对了
+  showNotification(`${data.player} 抢答成功！答案是: ${data.word}`);
+  
+  // 标记本轮结束
+  gameState.roundOver = true;
+  
+  // 停止计时器
+  clearInterval(timerInterval);
+  
+  // 延迟进入下一轮
+  setTimeout(startNextRound, 3000);
+});
