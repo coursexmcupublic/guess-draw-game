@@ -147,6 +147,19 @@ class GuessDrawGame {
 
         this.socket.on('game-state', (gameState) => {
             this.updateGameState(gameState);
+            this.gameState = gameState;
+            this.isCurrentDrawer = gameState.currentDrawer === this.playerId;
+
+            this.currentRoomId.textContent = gameState.roomId;
+            this.currentRound.textContent = gameState.roundNumber;
+            this.maxRounds.textContent = gameState.maxRounds;
+            if (gameState.gameState === 'round-ended') {
+                // 回合已结束时显示0
+                this.updateTimeDisplay(0);
+            } else {
+                // 正常显示剩余时间
+                this.updateTimeDisplay(gameState.timeLeft);
+            }
         });
 
         this.socket.on('player-joined', (player) => {
@@ -173,12 +186,18 @@ class GuessDrawGame {
             this.addChatMessage(`${data.playerName}: ${data.message}`, 'user');
         });
 
-        this.socket.on('correct-guess', (data) => {
+        this.socket.on('round-ended', (data) => {
             this.addChatMessage(`🎉 ${data.playerName} 猜对了！答案是："${data.word}"`, 'correct');
+            if (this.gameState) {
+                this.gameState.timeLeft = 0;
+                this.updateTimeDisplay(0);
+            }
         });
 
-        this.socket.on('round-timeout', () => {
+
+        this.socket.on('next-round-starting', () => {
             this.addChatMessage('⏰ 时间到！开始下一轮', 'system');
+            this.clearCanvas();
         });
 
         this.socket.on('disconnect', () => {
