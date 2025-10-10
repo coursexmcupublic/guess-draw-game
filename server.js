@@ -122,14 +122,9 @@ class Room {
                 this.scores.set(this.currentDrawer, drawer.score);
             }
 
-            // 检查是否所有人都猜对了
-            const allGuessed = Array.from(this.players.values())
-                .filter(p => p.id !== this.currentDrawer)
-                .every(p => p.hasGuessed);
-
-            if (allGuessed) {
-                setTimeout(() => this.startNextRound(), 3000);
-            }
+            // 抢答模式：一旦有人猜对，立即进入下一轮
+            this.gameState = 'waiting'; // 防止定时器重复触发
+            setTimeout(() => this.startNextRound(), 2000);
 
             return true;
         }
